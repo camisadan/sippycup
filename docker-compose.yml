@@ -2,42 +2,61 @@ services:
   drachtio:
     image: drachtio/drachtio-server:latest
     restart: unless-stopped
+    init: true
     entrypoint: ["/bin/sh", "-ec"]
     command: >
       sed "s|replace-with-a-separate-drachtio-secret|$$DRAUGHTIO_SECRET|g" /etc/drachtio/drachtio.conf.xml.template > /tmp/drachtio.conf.xml &&
       exec drachtio -f /tmp/drachtio.conf.xml
     environment:
-      DRAUGHTIO_SECRET: ${DRAUGHTIO_SECRET}
+      DRAUGHTIO_SECRET: ${DRAUGHTIO_SECRET:?Set DRAUGHTIO_SECRET in .env}
     volumes:
       - ./config/drachtio.conf.xml:/etc/drachtio/drachtio.conf.xml.template:ro
+    # Bind SIP only to the selected LAN/VPN interface, not every interface.
     ports:
-      - "5060:5060/udp"
-      - "5060:5060/tcp"
-      - "5061:5061/tcp"
+      - "${SIP_BIND_IP:?Set SIP_BIND_IP in .env}:5060:5060/udp"
     expose:
       - "9022"
+      - "5061"
     networks:
       - sippycup
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
 
   sippycup:
     image: ghcr.io/camisadan/sippycup:latest
-    build: .
+    pull_policy: always
     restart: unless-stopped
+    init: true
     env_file:
       - .env
     environment:
       DRAUGHTIO_HOST: drachtio
       DRAUGHTIO_PORT: 9022
       DATABASE_PATH: /data/sippycup.sqlite
+      RTP_BIND_IP: 0.0.0.0
     depends_on:
-      - drachtio
+      drachtio:
+        condition: service_started
     volumes:
       - sippycup-data:/data
     ports:
-      - "3000:3000/tcp"
-      - "20000-20100:20000-20100/udp"
+      # Keep the dashboard off the public interface; put HTTPS Caddy/Nginx in front.
+      - "127.0.0.1:3000:3000/tcp"
+      # RTP must be reachable by MikoPBX at the same address advertised in SDP.
+      - "${SIP_BIND_IP:?Set SIP_BIND_IP in .env}:20000-20100:20000-20100/udp"
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 256
     networks:
       - sippycup
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
 
 networks:
   sippycup:
