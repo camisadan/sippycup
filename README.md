@@ -64,13 +64,14 @@ Drachtio is included because JsSIP is a SIP **user-agent client**, not a SIP reg
 5. Start the stack:
 
    ```sh
-   docker compose up -d --build
+   docker compose pull
+   docker compose up -d
    docker compose logs -f sippycup drachtio
    ```
 
 6. Put the web dashboard behind HTTPS using a reverse proxy. Visit `https://your-dashboard-host` and sign in with an allowlisted Discord account.
 
-The web UI listens on port `3000`. SIP listens on UDP/TCP `5060`; the default audio port range is UDP `20000-20100`. Open those SIP/RTP ports only to the MikoPBX host/network where possible. If the host is behind NAT, forward the complete RTP range and set `RTP_PUBLIC_IP` to the public address that MikoPBX can reach. For a local LAN deployment, use the server's LAN address.
+The web UI is bound to `127.0.0.1:3000` on the Docker host; put it behind HTTPS using a reverse proxy on the host. SIP UDP `5060` and RTP UDP `20000-20100` are bound only to `SIP_BIND_IP`, which must be an IPv4 address assigned to the Docker host. Set `SIP_BIND_IP` to the server's LAN address for a local deployment, or preferably its WireGuard address when MikoPBX is on another network. Set `RTP_PUBLIC_IP` to the address that MikoPBX can actually reach. Restrict the host firewall to the MikoPBX peer/address. Do not expose SIP/RTP to the whole Internet.
 
 ## MikoPBX provider configuration
 
