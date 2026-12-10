@@ -164,7 +164,6 @@ class SipGateway {
     this.srf.register((req, res) => this.handleRegister(req, res));
     this.srf.options((_req, res) => res.send(200, { headers: { Allow: 'INVITE, ACK, CANCEL, BYE, OPTIONS, REGISTER' } }));
     this.srf.invite((req, res) => this.handleInvite(req, res));
-    this.srf.cancel((req, res) => this.handleCancel(req, res));
     this.srf.on('cdr:attempt', (_source, _time, message) => {
       this.logger.debug?.(`SIP attempt ${message.get('Call-Id') || ''}`);
     });
@@ -244,7 +243,11 @@ class SipGateway {
       status: 'ringing',
     });
     const controller = new AbortController();
-    this.pendingCalls.set(callId, { controller, callRecordId });
+    const onCancel = () => {
+      if (!controller.signal.aborted) controller.abort(new Error('The SIP caller cancelled the call'));
+    };
+    req.on('cancel', onCancel);
+    this.pendingCalls.set(callId, { controller, callRecordId, onCancel, req });
 
     let voiceCall = null;
     let rtpBridge = null;
@@ -255,6 +258,7 @@ class SipGateway {
       ended = true;
       this.pendingCalls.delete(callId);
       this.activeCalls.delete(callId);
+      req.off('cancel', onCancel);
       if (rtpBridge) rtpBridge.close();
       if (voiceCall) await voiceCall.close().catch((error) => this.logger.warn?.(`Discord cleanup failed: ${error.message}`));
       this.store.finishCall(callRecordId, status, detail);
@@ -294,13 +298,6 @@ class SipGateway {
         try { res.send(cancelled ? 487 : error.sipStatus || 480); } catch {}
       }
     }
-  }
-
-  handleCancel(req, res) {
-    const callId = req.get('Call-Id') || req.get('Call-ID');
-    const pending = this.pendingCalls.get(callId);
-    if (pending) pending.controller.abort(new Error('The SIP caller cancelled the call'));
-    res.send(200);
   }
 
   async close() {
