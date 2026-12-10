@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#10131a">
+  <title>Sippycup</title>
+  <link rel="stylesheet" href="/styles.css">
+  <script src="/vendor/jssip.min.js" defer></script>
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <div class="shell">
+    <header class="topbar">
+      <a class="brand" href="/" aria-label="Sippycup home">
+        <span class="brand-mark">SC</span>
+        <span><strong>Sippycup</strong><small>SIP / Discord gateway</small></span>
+      </a>
+      <div class="top-actions">
+        <span id="identity" class="identity hidden"></span>
+        <button id="logout" class="button button-quiet hidden" type="button">Sign out</button>
+        <a id="login" class="button button-primary" href="/auth/discord">Continue with Discord</a>
+      </div>
+    </header>
+
+    <main>
+      <section id="signed-out" class="hero hidden">
+        <div class="eyebrow">SELF-HOSTED TELEPHONY</div>
+        <h1>Your PBX, connected to Discord.</h1>
+        <p>Sippycup bridges SIP calls into Discord voice channels and private, invitation-based user rooms. Configure your extensions, trunk and call behaviour here.</p>
+        <a class="button button-primary" href="/auth/discord">Sign in with Discord</a>
+        <p class="fine-print">Only Discord bot accounts are used for automation. Users receive an invitation and must join private voice rooms themselves.</p>
+      </section>
+
+      <section id="dashboard" class="hidden">
+        <div class="page-heading">
+          <div>
+            <div class="eyebrow">OVERVIEW</div>
+            <h1>Gateway status</h1>
+            <p>Monitor the trunk and Discord connection.</p>
+          </div>
+          <button id="refresh" class="button button-secondary" type="button">Refresh</button>
+        </div>
+
+        <div class="status-grid">
+          <article class="panel status-card"><div class="status-title">Discord bot</div><div class="status-value" id="discord-status">Checking</div><div class="status-detail" id="discord-detail">Gateway connection</div></article>
+          <article class="panel status-card"><div class="status-title">SIP engine</div><div class="status-value" id="sip-status">Checking</div><div class="status-detail" id="sip-detail">Drachtio signalling</div></article>
+          <article class="panel status-card"><div class="status-title">Active calls</div><div class="status-value" id="call-status">—</div><div class="status-detail" id="call-detail">Concurrent call capacity</div></article>
+        </div>
+
+        <section class="panel section-panel">
+          <div class="section-heading"><div><div class="eyebrow">MIKOPBX</div><h2>SIP provider</h2><p>Create a SIP provider in MikoPBX using these settings.</p></div><span class="tag">Outgoing registration</span></div>
+          <div class="provider-grid">
+            <div><label>Host</label><code id="provider-host">—</code></div>
+            <div><label>Port</label><code id="provider-port">—</code></div>
+            <div><label>Username</label><code id="provider-username">—</code></div>
+            <div><label>Transport</label><code>UDP</code></div>
+          </div>
+          <p class="hint">The SIP password is configured in <code>.env</code> and is deliberately never returned to the browser. Use the same value for the provider password in MikoPBX.</p>
+        </section>
+
+        <div class="content-grid">
+          <section class="panel section-panel">
+            <div class="section-heading"><div><div class="eyebrow">ROUTING</div><h2>Extensions</h2><p>Map dialled SIP numbers to Discord destinations.</p></div></div>
+            <form id="route-form" class="form-grid">
+              <div class="field"><label for="extension">Extension</label><input id="extension" name="extension" inputmode="numeric" pattern="[0-9]{2,20}" placeholder="4001" required></div>
+              <div class="field"><label for="type">Destination type</label><select id="type" name="type"><option value="channel">Voice channel</option><option value="user">Individual user</option></select></div>
+              <div class="field full"><label for="guild">Discord server</label><select id="guild" name="guildId" required><option value="">Select a server</option></select></div>
+              <div class="field full" id="destination-field"><label for="target">Voice channel</label><select id="target" name="targetId" required><option value="">Select a voice channel</option></select><input id="target-user" class="hidden" placeholder="Discord user ID" inputmode="numeric"></div>
+              <div class="field full"><label for="label">Label <span class="optional">Optional</span></label><input id="label" name="label" maxlength="80" placeholder="Engineering voice / Alice"></div>
+              <div class="field full"><button class="button button-primary" type="submit">Save extension</button></div>
+            </form>
+            <div id="route-message" class="message" role="status"></div>
+            <div class="table-wrap"><table><thead><tr><th>Extension</th><th>Destination</th><th>Label</th><th></th></tr></thead><tbody id="routes"><tr><td colspan="4" class="empty">No routes configured.</td></tr></tbody></table></div>
+          </section>
+
+          <section class="panel section-panel">
+            <div class="section-heading"><div><div class="eyebrow">DIAL PLAN</div><h2>Fuzzy user dialling</h2><p>Resolve a unique Discord user route from part of their user ID.</p></div></div>
+            <form id="settings-form" class="settings-form">
+              <label class="switch-row"><span><strong>Enable fuzzy dialling</strong><small>Only matches users already configured above.</small></span><input id="fuzzy-enabled" type="checkbox"></label>
+              <div class="field"><label for="fuzzy-prefix">Prefix</label><input id="fuzzy-prefix" inputmode="numeric" maxlength="3" value="8"></div>
+              <div class="field"><label for="fuzzy-min">Minimum ID fragment</label><input id="fuzzy-min" type="number" min="3" max="18" value="4"></div>
+              <button class="button button-secondary" type="submit">Save dial plan</button>
+            </form>
+            <div id="settings-message" class="message" role="status"></div>
+            <div class="example"><span class="example-title">Example</span><code>8 + 4 or more digits from a configured Discord user ID</code><p>One match connects. Multiple matches are rejected as ambiguous. Exact extensions always take priority.</p></div>
+          </section>
+        </div>
+
+        <section class="panel section-panel">
+          <div class="section-heading"><div><div class="eyebrow">SIP TOOLING</div><h2>JsSIP registration probe</h2><p>Test a separate SIP-over-WebSocket account against Sippycup. This is a registration diagnostic, not a browser audio phone.</p></div><span class="tag">JsSIP</span></div>
+          <form id="jssip-form" class="form-grid">
+            <div class="field"><label for="jssip-ws">WebSocket URL</label><input id="jssip-ws" placeholder="wss://sip-ws.example.com" required></div>
+            <div class="field"><label for="jssip-uri">SIP URI</label><input id="jssip-uri" placeholder="sip:webphone@sippycup.example.com" required></div>
+            <div class="field"><label for="jssip-password">SIP password</label><input id="jssip-password" type="password" autocomplete="off" required></div>
+            <div class="field"><label>Registration status</label><div id="jssip-status" class="probe-status">Not connected</div></div>
+            <div class="field full probe-actions"><button class="button button-secondary" type="submit">Register</button><button id="jssip-stop" class="button button-quiet" type="button" disabled>Unregister</button></div>
+          </form>
+          <div id="jssip-message" class="message" role="status"></div>
+          <p class="hint">Set <code>SIP_WEBPHONE_USERNAME</code> and <code>SIP_WEBPHONE_PASSWORD</code> to create this separate account. Put the WebSocket listener behind TLS before using it from an HTTPS dashboard.</p>
+        </section>
+
+        <section class="panel section-panel">
+          <div class="section-heading"><div><div class="eyebrow">CALL HISTORY</div><h2>Recent calls</h2><p>Latest SIP calls handled by this gateway.</p></div></div>
+          <div class="table-wrap"><table><thead><tr><th>Started</th><th>Caller</th><th>Dialled</th><th>Destination</th><th>Status</th><th>Duration</th></tr></thead><tbody id="calls"><tr><td colspan="6" class="empty">No calls yet.</td></tr></tbody></table></div>
+        </section>
+      </section>
+
+      <div id="global-error" class="message message-error hidden" role="alert"></div>
+    </main>
+    <footer><span>Sippycup</span><span>Self-hosted · Discord bot API · SIP/RTP</span></footer>
+  </div>
+</body>
+</html>

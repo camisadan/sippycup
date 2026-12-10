@@ -1,0 +1,47 @@
+services:
+  drachtio:
+    image: drachtio/drachtio-server:latest
+    restart: unless-stopped
+    entrypoint: ["/bin/sh", "-ec"]
+    command: >
+      sed "s|replace-with-a-separate-drachtio-secret|$$DRAUGHTIO_SECRET|g" /etc/drachtio/drachtio.conf.xml.template > /tmp/drachtio.conf.xml &&
+      exec drachtio -f /tmp/drachtio.conf.xml
+    environment:
+      DRAUGHTIO_SECRET: ${DRAUGHTIO_SECRET}
+    volumes:
+      - ./config/drachtio.conf.xml:/etc/drachtio/drachtio.conf.xml.template:ro
+    ports:
+      - "5060:5060/udp"
+      - "5060:5060/tcp"
+      - "5061:5061/tcp"
+    expose:
+      - "9022"
+    networks:
+      - sippycup
+
+  sippycup:
+    image: ghcr.io/camisadan/sippycup:latest
+    build: .
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      DRAUGHTIO_HOST: drachtio
+      DRAUGHTIO_PORT: 9022
+      DATABASE_PATH: /data/sippycup.sqlite
+    depends_on:
+      - drachtio
+    volumes:
+      - sippycup-data:/data
+    ports:
+      - "3000:3000/tcp"
+      - "20000-20100:20000-20100/udp"
+    networks:
+      - sippycup
+
+networks:
+  sippycup:
+    driver: bridge
+
+volumes:
+  sippycup-data:

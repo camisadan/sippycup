@@ -1,0 +1,21 @@
+<drachtio>
+  <admin port="9022" secret="replace-with-a-separate-drachtio-secret">0.0.0.0</admin>
+  <sip>
+    <contacts>
+      <contact>sip:*:5060;transport=udp,tcp</contact>
+      <contact>sip:*:5061;transport=ws</contact>
+    </contacts>
+    <spammers action="reject" tcp-action="discard">
+      <header name="User-Agent">
+        <value>sipvicious</value>
+        <value>friendly-scanner</value>
+      </header>
+    </spammers>
+  </sip>
+  <cdrs>true</cdrs>
+  <logging>
+    <console />
+    <sofia-loglevel>2</sofia-loglevel>
+    <loglevel>info</loglevel>
+  </logging>
+</drachtio>
