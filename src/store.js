@@ -129,7 +129,7 @@ function createStore(databasePath) {
     ON CONFLICT(username) DO UPDATE SET contact=excluded.contact, source_ip=excluded.source_ip,
     expires_at=excluded.expires_at, updated_at=CURRENT_TIMESTAMP`);
   const getRegistration = db.prepare('SELECT * FROM registrations WHERE username = ? AND expires_at > ?');
-  const isRegisteredSource = db.prepare('SELECT 1 FROM registrations WHERE source_ip = ? AND expires_at > ? LIMIT 1');
+  const isRegisteredSource = db.prepare('SELECT 1 FROM registrations WHERE source_ip = ? AND username = ? AND expires_at > ? LIMIT 1');
   const selectCalls = db.prepare('SELECT * FROM calls ORDER BY id DESC LIMIT ?');
   const getSetting = db.prepare('SELECT value FROM settings WHERE key = ?');
   const setSetting = db.prepare(`INSERT INTO settings (key, value) VALUES (?, ?)
@@ -177,7 +177,7 @@ function createStore(databasePath) {
     finishCall: (id, status, detail = '') => finishCall.run({ id, status, detail }),
     saveRegistration: (registration) => saveRegistration.run(registration),
     getRegistration: (username) => getRegistration.get(username, Math.floor(Date.now() / 1000)) || null,
-    isRegisteredSource: (sourceIp) => Boolean(isRegisteredSource.get(sourceIp, Math.floor(Date.now() / 1000))),
+    isRegisteredSource: (sourceIp, username) => Boolean(isRegisteredSource.get(sourceIp, username, Math.floor(Date.now() / 1000))),
     listCalls: (limit = 50) => selectCalls.all(Math.max(1, Math.min(200, Number(limit) || 50))),
     getSetting: (key, fallback = null) => {
       const row = getSetting.get(key);
