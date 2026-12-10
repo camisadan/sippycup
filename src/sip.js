@@ -127,7 +127,7 @@ class SipGateway {
   }
 
   isRegisteredSource(req) {
-    return Boolean(req.source_address && this.store.isRegisteredSource(req.source_address));
+    return Boolean(req.source_address && this.store.isRegisteredSource(req.source_address, this.config.sip.username));
   }
 
   async start() {
